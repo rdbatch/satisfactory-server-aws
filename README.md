@@ -60,5 +60,15 @@ The server has `bpytop` pre-installed for friendlier resource monitoring. Run `b
 
 This stack sets up a static Elastic IP address. This comes with some additional cost but has the benefit of remaining consistent every time the instance is restarted. The IP address will be listed as a stack output after deployment. If you want to avoid this cost, you can remove the Elastic IP and either lookup the address of the server on each boot or configure a dynamic DNS provider (+ agent on the instance itself).
 
+### Optional: Route 53 hostnames
+
+If you have a public Route 53 hosted zone in the same AWS account, the stack can create friendly hostnames for you. Set these in `server-hosting/config.ts` (leave them blank to skip):
+
+- `hostedZoneId` / `hostedZoneName`: the hosted zone to create records in (i.e. `example.com`)
+- `serverHostname`: an A record pointing at the Elastic IP, i.e. `satisfactory.example.com`. Use `satisfactory.example.com:7777` in the Server Manager instead of the IP address.
+- `manageHostname`: an HTTPS custom domain for the start server API, i.e. `start.satisfactory.example.com`, with a DNS-validated ACM certificate (requires `restartApi`). The URL is shown as the `ManageUrl` stack output.
+
+The extra cost is negligible: records in an existing hosted zone are free, standard DNS queries are $0.40 per million, alias queries to API Gateway and public ACM certificates are free.
+
 ## Starting the server back up
 After deploying, there will be a Lambda setup with Api Gateway.  This provides a url that you (or your friends) can hit in any browser to start the server back up when you want to play.  To find this URL, navigate in AWS to API Gateway -> SatisfactoryHostingStartServerApi -> Dashboard (lefthand menu); the url is at the top next to "Invoke this API at:"

@@ -9,6 +9,9 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as apigw from 'aws-cdk-lib/aws-apigateway';
 import { CfnEIP } from 'aws-cdk-lib/aws-ec2';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
+import * as route53 from 'aws-cdk-lib/aws-route53';
+import * as route53_targets from 'aws-cdk-lib/aws-route53-targets';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 
 export class ServerHostingStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
@@ -146,6 +149,30 @@ export class ServerHostingStack extends Stack {
     })
 
     //////////////////////////////
+    // Configure DNS (optional)
+    //////////////////////////////
+
+    const hostedZone = Config.hostedZoneId && Config.hostedZoneName
+      ? route53.HostedZone.fromHostedZoneAttributes(this, `${prefix}HostedZone`, {
+        hostedZoneId: Config.hostedZoneId,
+        zoneName: Config.hostedZoneName,
+      })
+      : undefined;
+
+    if (hostedZone && Config.serverHostname) {
+      new route53.ARecord(this, `${prefix}ServerRecord`, {
+        zone: hostedZone,
+        recordName: Config.serverHostname,
+        target: route53.RecordTarget.fromIpAddresses(eip.ref),
+        ttl: Duration.minutes(5),
+      })
+
+      new CfnOutput(this, 'ServerHostname', {
+        value: Config.serverHostname
+      })
+    }
+
+    //////////////////////////////
     // Add api to start server
     //////////////////////////////
 
@@ -181,10 +208,35 @@ export class ServerHostingStack extends Stack {
         ]
       }))
 
-      new apigw.LambdaRestApi(this, `${Config.prefix}StartServerApi`, {
+      // optional custom domain for the start server api
+      const apiDomain = hostedZone && Config.manageHostname
+        ? {
+          domainName: Config.manageHostname,
+          certificate: new acm.Certificate(this, `${prefix}ManageCertificate`, {
+            domainName: Config.manageHostname,
+            validation: acm.CertificateValidation.fromDns(hostedZone),
+          }),
+          endpointType: apigw.EndpointType.REGIONAL,
+        }
+        : undefined;
+
+      const api = new apigw.LambdaRestApi(this, `${Config.prefix}StartServerApi`, {
         handler: startServerLambda,
         description: "Trigger lambda function to start server",
+        domainName: apiDomain,
       })
+
+      if (hostedZone && api.domainName) {
+        new route53.ARecord(this, `${prefix}ManageRecord`, {
+          zone: hostedZone,
+          recordName: Config.manageHostname,
+          target: route53.RecordTarget.fromAlias(new route53_targets.ApiGatewayDomain(api.domainName)),
+        })
+
+        new CfnOutput(this, 'ManageUrl', {
+          value: `https://${Config.manageHostname}/`
+        })
+      }
     }
   }
 }

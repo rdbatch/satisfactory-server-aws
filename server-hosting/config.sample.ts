@@ -27,5 +27,19 @@ export const Config = {
      // If vpc is not given specify subnet for default vpc
      subnetId: '',
      // Needed if subnetId is specified (i.e. us-west-2a)
-     availabilityZone: ''
+     availabilityZone: '',
+
+     // optional DNS parameters (Route 53)
+     // public hosted zone (in the same account) to create records in
+     // leave blank to skip DNS setup (i.e. Z0123456789ABCDEFGHIJ)
+     hostedZoneId: '',
+     // name of the hosted zone (i.e. example.com)
+     hostedZoneName: '',
+     // fully qualified hostname for the game server, an A record to the Elastic IP
+     // leave blank to skip (i.e. satisfactory.example.com)
+     serverHostname: '',
+     // fully qualified hostname for the start server api, gets a custom domain
+     // and ACM certificate; leave blank to skip, requires restartApi to be true
+     // (i.e. start.satisfactory.example.com)
+     manageHostname: ''
 };
