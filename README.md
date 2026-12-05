@@ -56,6 +56,37 @@ Access to the EC2 instance hosting your Satisfactory server can be done via [Ses
 
 The server has `bpytop` pre-installed for friendlier resource monitoring. Run `bpytop` while in Session Manager to open it, press "q" when you want to close it.
 
+### Helper script
+
+`tools/sf.sh` wraps the common Session Manager commands. It needs the AWS CLI and the [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html). It finds the instance from the CloudFormation stack, offers to start it if it is stopped, and runs `aws sso login` first if your SSO profile's session has expired.
+
+- `tools/sf.sh logs` follows the game server console output (Ctrl+C to stop).
+- `tools/sf.sh mods` opens the SFTP tunnel for Satisfactory Mod Manager (see [Mods](#mods)).
+
+Set `SF_AWS_PROFILE` (or `AWS_PROFILE`) and `SF_AWS_REGION` (or `AWS_REGION`) to choose the account; `SF_STACK_NAME`, `SF_LOCAL_PORT` and `SF_SFTP_USER` override the stack name (`SatisfactoryServer`), the tunnel port (`2222`) and the username shown in the hints (`smm`).
+
+## Mods
+
+[Satisfactory Mod Manager](https://smm.ficsit.app/) can install mods onto the server over SFTP. SSH stays blocked at the network level: the stack can create an SFTP-only user on the instance, and you reach it through a Session Manager port forward.
+
+1. Set `sftpUsername` (i.e. `smm`) and `sftpPassword` in `server-hosting/config.ts` and deploy. An SSM State Manager association creates the user (no shell, SFTP only, password login for that user alone) and makes the server install writable for it. It does not replace the instance, and it re-applies on a replacement instance.
+2. Run `tools/sf.sh mods` and leave it running. It forwards `localhost:2222` to port 22 on the instance.
+3. In Satisfactory Mod Manager, go to **Manage Servers** and add an SFTP server: host `localhost`, port `2222`, your SFTP username and password, and path `/home/ubuntu/.steam/steam/steamapps/common/SatisfactoryDedicatedServer`. Select it in the game version dropdown.
+4. Stop the game server before changing mods (a running server keeps mod files locked), then start it again afterwards so it loads them:
+
+   ```sh
+   aws ssm send-command --instance-ids <instance id> --document-name AWS-RunShellScript --parameters 'commands=["systemctl stop satisfactory"]'
+   aws ssm send-command --instance-ids <instance id> --document-name AWS-RunShellScript --parameters 'commands=["systemctl start satisfactory"]'
+   ```
+
+   With the game stopped the instance counts as idle, so it shuts down after 30 minutes.
+
+Notes:
+- Only mods built for dedicated servers work on the server (check the **Server** column on the mod's ficsit.app page). Use a separate server profile in Mod Manager rather than your client profile, and keep mod versions in step with your game client.
+- Mod configs have no remote UI: copy them from your client's `FactoryGame/Configs/` to the same folder on the server over the same SFTP connection.
+- Mods live on the instance only. If the instance is replaced (for example when user data changes) the SFTP user is recreated automatically, but mods must be reinstalled from Mod Manager. Saves are restored from S3 as usual.
+- The SFTP password is stored in the SSM association parameters and the CloudFormation template, so don't reuse a password that matters elsewhere.
+
 ## DNS and IP management
 
 This stack sets up a static Elastic IP address. This comes with some additional cost but has the benefit of remaining consistent every time the instance is restarted. The IP address will be listed as a stack output after deployment. If you want to avoid this cost, you can remove the Elastic IP and either lookup the address of the server on each boot or configure a dynamic DNS provider (+ agent on the instance itself).

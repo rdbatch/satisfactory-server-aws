@@ -27,5 +27,13 @@ export const Config = {
      // If vpc is not given specify subnet for default vpc
      subnetId: '',
      // Needed if subnetId is specified (i.e. us-west-2a)
-     availabilityZone: ''
+     availabilityZone: '',
+
+     // optional SFTP access for Satisfactory Mod Manager, leave either blank to disable
+     // creates an SFTP-only user on the server, reachable only through a Session Manager
+     // tunnel (tools/sf.sh mods); port 22 stays closed. Note the password is stored in the
+     // SSM association parameters and CloudFormation template.
+     // username for the SFTP-only user (i.e. smm)
+     sftpUsername: '',
+     sftpPassword: ''
 };

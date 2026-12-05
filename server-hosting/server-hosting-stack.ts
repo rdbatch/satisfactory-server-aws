@@ -9,6 +9,8 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as apigw from 'aws-cdk-lib/aws-apigateway';
 import { CfnEIP } from 'aws-cdk-lib/aws-ec2';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
+import * as fs from 'fs';
 
 export class ServerHostingStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
@@ -144,6 +146,33 @@ export class ServerHostingStack extends Stack {
     new CfnOutput(this, 'ServerIp', {
       value: eip.ref
     })
+
+    //////////////////////////////////////////////
+    // SFTP access for Satisfactory Mod Manager
+    //////////////////////////////////////////////
+
+    // runs on the instance through SSM State Manager rather than user data, so changing
+    // these values does not replace the instance. It runs once when the association is
+    // created or changed (including for a replacement instance); if the instance is
+    // stopped at that point, it runs when the instance next comes online.
+    if (Config.sftpUsername && Config.sftpPassword) {
+      const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
+      const setupScript = fs.readFileSync('./server-hosting/scripts/sftp-setup.sh', 'utf8');
+
+      new ssm.CfnAssociation(this, `${prefix}SftpAssociation`, {
+        name: 'AWS-RunShellScript',
+        associationName: `${prefix}SftpSetup`,
+        targets: [{ key: 'InstanceIds', values: [server.instanceId] }],
+        parameters: {
+          executionTimeout: ['1200'],
+          commands: [
+            `export SFTP_USER=${shellQuote(Config.sftpUsername)}`,
+            `export SFTP_PASSWORD=${shellQuote(Config.sftpPassword)}`,
+            `bash <<'SFTP_SETUP_EOF'\n${setupScript}\nSFTP_SETUP_EOF`,
+          ],
+        },
+      })
+    }
 
     //////////////////////////////
     // Add api to start server
