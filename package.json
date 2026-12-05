@@ -10,18 +10,18 @@
     "cdk": "cdk"
   },
   "devDependencies": {
-    "@types/node": "25.3.5",
-    "aws-cdk": "2.1109.0",
+    "@types/node": "25.9.12",
+    "aws-cdk": "2.1149.0",
     "ts-node": "^10.9.2",
     "typescript": "~5.9.3",
-    "@aws-sdk/client-ec2": "3.1004.0",
-    "@aws-sdk/client-s3": "3.1004.0",
-    "@aws-sdk/s3-request-presigner": "3.1004.0",
-    "esbuild": "0.27.3"
+    "@aws-sdk/client-ec2": "3.1185.0",
+    "@aws-sdk/client-s3": "3.1185.0",
+    "@aws-sdk/s3-request-presigner": "3.1185.0",
+    "esbuild": "0.28.2"
   },
   "dependencies": {
-    "aws-cdk-lib": "2.241.0",
-    "constructs": "^10.5.1",
+    "aws-cdk-lib": "2.278.0",
+    "constructs": "^10.8.1",
     "source-map-support": "^0.5.21"
   }
 }
