@@ -9,6 +9,8 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as apigw from 'aws-cdk-lib/aws-apigateway';
 import { CfnEIP } from 'aws-cdk-lib/aws-ec2';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
+import * as fs from 'fs';
 
 export class ServerHostingStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
@@ -145,6 +147,33 @@ export class ServerHostingStack extends Stack {
       value: eip.ref
     })
 
+    //////////////////////////////////////////
+    // Claim server and set session password
+    //////////////////////////////////////////
+
+    // runs on the instance through SSM State Manager rather than user data, so changing
+    // these values does not replace the instance. It runs when the association is created
+    // or changed (or when the instance next comes online if it is stopped).
+    if (Config.serverAdminPassword) {
+      const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
+      const configureScript = fs.readFileSync('./server-hosting/scripts/configure-server.py', 'utf8');
+
+      new ssm.CfnAssociation(this, `${prefix}ConfigureServerAssociation`, {
+        name: 'AWS-RunShellScript',
+        associationName: `${prefix}ConfigureServer`,
+        targets: [{ key: 'InstanceIds', values: [server.instanceId] }],
+        parameters: {
+          executionTimeout: ['1200'],
+          commands: [
+            `export SF_ADMIN_PASSWORD=${shellQuote(Config.serverAdminPassword)}`,
+            `export SF_CLIENT_PASSWORD=${shellQuote(Config.serverClientPassword || '')}`,
+            `export SF_SERVER_NAME=${shellQuote(Config.serverName || '')}`,
+            `python3 - <<'CONFIGURE_SERVER_EOF'\n${configureScript}\nCONFIGURE_SERVER_EOF`,
+          ],
+        },
+      })
+    }
+
     //////////////////////////////
     // Add api to start server
     //////////////////////////////
@@ -181,10 +210,44 @@ export class ServerHostingStack extends Stack {
         ]
       }))
 
-      new apigw.LambdaRestApi(this, `${Config.prefix}StartServerApi`, {
+      // optional http basic auth, enabled when both username and password are set.
+      // It applies to every route and stage of the api, so it also covers any custom
+      // domain mapped to it.
+      const authorizer = Config.manageUsername && Config.managePassword
+        ? new apigw.TokenAuthorizer(this, `${prefix}StartServerAuthorizer`, {
+          handler: new lambda_nodejs.NodejsFunction(this, `${prefix}StartServerAuthorizerLambda`, {
+            architecture: Architecture.ARM_64,
+            runtime: Runtime.NODEJS_24_X,
+            entry: './server-hosting/lambda/authorizer.ts',
+            description: "Basic auth for the start server api",
+            timeout: Duration.seconds(5),
+            environment: {
+              BASIC_AUTH_USER: Config.manageUsername,
+              BASIC_AUTH_PASSWORD: Config.managePassword,
+            }
+          }),
+          identitySource: apigw.IdentitySource.header('Authorization'),
+          resultsCacheTtl: Duration.minutes(5),
+        })
+        : undefined;
+
+      const api = new apigw.LambdaRestApi(this, `${Config.prefix}StartServerApi`, {
         handler: startServerLambda,
         description: "Trigger lambda function to start server",
+        defaultMethodOptions: authorizer ? { authorizer } : undefined,
       })
+
+      if (authorizer) {
+        // API Gateway's own 401 response, which (unlike a Lambda response) may carry
+        // WWW-Authenticate, so browsers show a username/password prompt
+        api.addGatewayResponse(`${prefix}UnauthorizedResponse`, {
+          type: apigw.ResponseType.UNAUTHORIZED,
+          statusCode: '401',
+          responseHeaders: {
+            'WWW-Authenticate': `'Basic realm="Satisfactory server", charset="UTF-8"'`,
+          },
+        })
+      }
     }
   }
 }

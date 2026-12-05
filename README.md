@@ -62,3 +62,19 @@ This stack sets up a static Elastic IP address. This comes with some additional 
 
 ## Starting the server back up
 After deploying, there will be a Lambda setup with Api Gateway.  This provides a url that you (or your friends) can hit in any browser to start the server back up when you want to play.  To find this URL, navigate in AWS to API Gateway -> SatisfactoryHostingStartServerApi -> Dashboard (lefthand menu); the url is at the top next to "Invoke this API at:"
+### Protecting the start server url
+Anyone with the url can start your server. To require a username and password, set `manageUsername` and `managePassword` in `server-hosting/config.ts` and deploy. The api then uses HTTP basic auth: browsers show a login prompt, and scripts can pass the credentials (e.g. `curl -u user:password <url>`). It covers every path of the api, including `/latestsave` and any custom domain mapped to it. Leave either value blank to keep the url open.
+
+## Server passwords
+The stack can claim the dedicated server and set its session password for you, so you don't have to do it in the in-game Server Manager. Set these in `server-hosting/config.ts`:
+
+- `serverAdminPassword`: the admin password. If the server is unclaimed it is claimed with this password (and `serverName`); otherwise it is used to log in as administrator.
+- `serverClientPassword`: the session password players need to join. Leave blank to leave it unchanged.
+- `serverName`: the name shown in the Server Manager, only used when first claiming.
+
+This runs on the instance through an SSM State Manager association, not the instance user data, so changing these values does not replace the instance. The association runs when it is created or changed; if the instance is stopped at the time, it runs when the instance next comes online, once the game server reports healthy. Check its result under Systems Manager -> State Manager.
+
+Caveats:
+- Set `serverAdminPassword` before claiming the server in-game. If you already claimed it, use the same admin password, otherwise the association cannot log in and fails.
+- To change the admin password later, change it in-game first, then update `serverAdminPassword` to match.
+- These values (and the basic auth credentials) end up in the CloudFormation template, the authorizer Lambda's environment and the association's parameters, so anyone with access to those in your AWS account can read them. Don't reuse passwords that matter elsewhere.

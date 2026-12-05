@@ -27,5 +27,18 @@ export const Config = {
      // If vpc is not given specify subnet for default vpc
      subnetId: '',
      // Needed if subnetId is specified (i.e. us-west-2a)
-     availabilityZone: ''
+     availabilityZone: '',
+
+     // optional http basic auth for the start server api (requires restartApi)
+     // set both to enable, leave blank to keep the endpoint open
+     manageUsername: '',
+     managePassword: '',
+
+     // optional dedicated server settings, applied on the instance via SSM
+     // admin password used to claim the server (or log in if already claimed); leave blank to skip
+     serverAdminPassword: '',
+     // session password players need to join; leave blank to leave unchanged
+     serverClientPassword: '',
+     // server name shown in the server manager, only used when first claiming
+     serverName: ''
 };
