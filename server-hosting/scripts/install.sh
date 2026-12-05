@@ -26,7 +26,14 @@ apt install -y unzip lib32gcc-s1 steamcmd
 # install satisfactory: https://satisfactory.fandom.com/wiki/Dedicated_servers
 STEAM_INSTALL_SCRIPT="/usr/games/steamcmd +login anonymous +app_update 1690800 validate +quit"
 # note, we are switching users because steam doesn't recommend running steamcmd as root
-su - ubuntu -c "$STEAM_INSTALL_SCRIPT"
+# steamcmd's first run self-updates and can then fail with "Missing configuration",
+# so retry until the server binary is actually present (don't rely on the exit code)
+for attempt in 1 2 3; do
+  su - ubuntu -c "$STEAM_INSTALL_SCRIPT"
+  [ -x /home/ubuntu/.steam/steam/steamapps/common/SatisfactoryDedicatedServer/FactoryServer.sh ] && break
+  echo "steamcmd install attempt $attempt failed, retrying..."
+  sleep 10
+done
 
 # enable as server so it stays up and start: https://satisfactory.fandom.com/wiki/Dedicated_servers/Running_as_a_Service
 cat << EOF > /etc/systemd/system/satisfactory.service
